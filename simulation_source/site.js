@@ -127,12 +127,21 @@ const SCENES = {
   answer: { live: true, machine: 1, pose: (S, p, t) => S.machines.map((m) => m.pose((t * 0.7) % (m.finish + 1.5), t, 0, 0.7))[1], shot: () => look([-88, 26, 74], [-120, 5, -2], 34, 0.004, 0.17) },
 };
 
+// ---------- welcome screen: the route is drawn hole by hole while the 3D machines are prepared, and scrolling starts after that ----------
+const welcome = $('#welcome'), body = document.body, plan = routeMap($('.route', welcome), 1, true), stops = [0, ...routes[1].route, 0].map((i) => points[i]);
+let loaded = 0, drawn = 0, skip = 0; if (!location.hash) { history.scrollRestoration = 'manual'; scrollTo({ top: 0, behavior: 'instant' }); }        // after a refresh, begin at the top again
+function drawPlan() { drawn = calm.matches ? loaded : Math.min(loaded, drawn + Math.max(0.004, (loaded - drawn) * 0.14)); const q = drawn * 21, leg = Math.min(20, Math.floor(q)), a = stops[leg], b = stops[leg + 1], k = q - leg; plan(leg, mix(a[0], b[0], k), mix(a[1], b[1], k), leg); if (body.classList.contains('locked') && drawn < 1) requestAnimationFrame(drawPlan); }
+const report = (p) => { loaded = p; $('.done', welcome).textContent = `${Math.round(p * 100)}%`; $('.bar i', welcome).style.transform = `scaleX(${p})`; };
+function canStart(text) { clearTimeout(skip); if (text) $('.by-hand', welcome).textContent = text; body.classList.add('can-start'); $(text ? '.by-hand' : '.by-itself', welcome).focus({ preventScroll: true }); }
+function enter(auto) { body.classList.remove('locked'); if (S) S.resize(); benches.forEach((b) => (b.last = '')); dirty = true; page(); $('header .auto-play').focus({ preventScroll: true }); if (auto) setTour(true); }
+$('.by-itself', welcome).onclick = () => enter(true); $('.by-hand', welcome).onclick = () => enter(false);
+
 const breathe = () => new Promise((done) => setTimeout(done));        // lets the page answer clicks and scrolling between two heavy steps
 async function studio() {
   const canvas = $('#gl'), renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', preserveDrawingBuffer: true }); renderer.debug.checkShaderErrors = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(30, 16 / 9, 1, 2600), user = eye.clone(), M = createMaterials(); await breathe();
-  const print = boardTextures(points); await breathe(); const kit = Object.assign(createKit(points, M, print), { speed, drill }); await breathe();
-  const info = { hall: buildHall(scene, kit, 240), exposure: 1.2 }; await breathe();
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(30, 16 / 9, 1, 2600), user = eye.clone(), M = createMaterials(); report(0.2); await breathe();
+  const print = boardTextures(points); report(0.25); await breathe(); const kit = Object.assign(createKit(points, M, print), { speed, drill }); report(0.35); await breathe();
+  const info = { hall: buildHall(scene, kit, 240), exposure: 1.2 }; report(0.45); await breathe();
   const machines = routes.map((r, i) => { const m = new Machine(kit, r, ['#d7dadb', '#35d3b4', '#ff8f45', '#96a4ff'][i], (i - 1.5) * 240); scene.add(m.root); return m; });
   // same lights as the film
   const sun = (colour, power) => { const l = new THREE.DirectionalLight(colour, power); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0003; scene.add(l, l.target); return l; };
@@ -143,11 +152,11 @@ async function studio() {
     work.position.set(x + m.carriage.position.x + 7, 15, 9); work.target.position.set(x + m.carriage.position.x, 0, 0); work.target.updateMatrixWorld();
   };
   // light that comes from the room itself: start with an even grey room, then photograph the lit hall twice
-  const maker = new THREE.PMREMGenerator(renderer), grey = new THREE.Scene(); grey.background = new THREE.Color('#c0c1c1').multiplyScalar(1.6 / Math.PI); scene.environment = maker.fromScene(grey).texture; await breathe();
+  const maker = new THREE.PMREMGenerator(renderer), grey = new THREE.Scene(); grey.background = new THREE.Color('#c0c1c1').multiplyScalar(1.6 / Math.PI); scene.environment = maker.fromScene(grey).texture; report(0.55); await breathe();
   const fast = new Picture(renderer, scene, info), full = new Picture(renderer, scene, info), raceFast = new Picture(renderer, scene, { ...info, noMirror: true }), raceFull = new Picture(renderer, scene, { ...info, noMirror: true });
-  renderer.setRenderTarget(fast.colour); const ready = renderer.compileAsync(scene, eye); renderer.setRenderTarget(null); await Promise.all([ready, fast.warm()]);      // the graphics card prepares all materials at the same time, while the page stays usable
+  renderer.setRenderTarget(fast.colour); const ready = renderer.compileAsync(scene, eye); renderer.setRenderTarget(null); await Promise.all([ready, fast.warm()]); report(0.75); await breathe();      // the graphics card prepares all materials at the same time, while the page stays usable
   machines.forEach((m) => (m.root.visible = false)); lightOn(machines[1], 400);
-  for (let i = 0; i < 2; i++) { scene.environment = maker.fromScene(scene, 0, 1, 2400, { position: new THREE.Vector3(-120, 26, 34) }).texture; await breathe(); }
+  for (let i = 0; i < 2; i++) { scene.environment = maker.fromScene(scene, 0, 1, 2400, { position: new THREE.Vector3(-120, 26, 34) }).texture; report(0.85 + i * 0.07); await breathe(); }
   scene.environmentIntensity = 0.8; machines.forEach((m) => (m.root.visible = true));
 
   // two sizes of picture: a smaller one while things move, a full one built up over a few frames when they stop
@@ -193,7 +202,8 @@ function hear(film, s, dt, now) {               // turns the machine's movement 
 }
 function numbers(film, s) { if (film.name === 'drill') drills[film.k](s, s.clock / S.machines[film.k].finish); else if (film.name === 'race') showRace(s); }
 function frame(now) {
-  requestAnimationFrame(frame); const gap = now - last, dt = Math.min(0.1, gap / 1000), t = now / 1000; last = now;
+  requestAnimationFrame(frame); if (body.classList.contains('locked') && body.classList.contains('ready')) { last = now; return; }
+  const gap = now - last, dt = Math.min(0.1, gap / 1000), t = now / 1000; last = now;
   const film = films.find(({ el }) => { const b = el.getBoundingClientRect(); return b.top < innerHeight - 1 && b.bottom > 1; }); if (!film) { current = null; hear(null, null, dt, now); return; }
   const goal = progress(film.el), fresh = film !== current; current = film; const from = film.p; film.p = fresh || calm.matches || Math.abs(goal - from) < 0.00004 ? goal : from + (goal - from) * (1 - Math.exp(-dt * 10));
   const live = SCENES[film.name].live && !calm.matches; if (film.name === 'answer') { S.turn(); if (S.held) dirty = true; }
@@ -206,7 +216,8 @@ function frame(now) {
 }
 addEventListener('scroll', () => { scrolled = performance.now(); page(); }, { passive: true }); addEventListener('resize', () => { benches.forEach((b) => (b.last = '')); if (S) S.resize(); dirty = true; page(); });
 page(); drills.forEach((show, k) => show({ dist: 0, clock: 0, done: 0, leg: 0, x: 0, y: 0, home: false }, 0)); showRace(routes.map(() => ({ clock: 0, dist: 0, done: 0, home: false })));
+drawPlan(); skip = setTimeout(() => canStart('Continue while it loads'), 25000);                               // a very slow device must not be locked out
 Promise.resolve(document.fonts?.ready).then(() => requestAnimationFrame(() => setTimeout(async () => {      // show the text first, then prepare the machine
-  try { S = await studio(); } catch (e) { console.warn('3D is not available', e); document.body.classList.add('flat'); routes.slice(0, 2).forEach((r, k) => drills[k]({ dist: r.length, clock: r.length / speed + 4, done: 20, leg: 20, x: 0, y: 0, home: true }, 1)); return; }
-  S.resize(); window.site = { S, films, SCENES, tour, TOUR, TOTAL, get sound() { return sound; } }; requestAnimationFrame((n) => { last = n; frame(n); document.body.classList.add('ready'); });
+  try { S = await studio(); } catch (e) { console.warn('3D is not available', e); document.body.classList.add('flat'); report(1); canStart(); routes.slice(0, 2).forEach((r, k) => drills[k]({ dist: r.length, clock: r.length / speed + 4, done: 20, leg: 20, x: 0, y: 0, home: true }, 1)); return; }
+  S.resize(); window.site = { S, films, SCENES, tour, TOUR, TOTAL, get sound() { return sound; } }; requestAnimationFrame((n) => { last = n; frame(n); const gl = S.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); document.body.classList.add('ready'); report(1); canStart(); });      // reading one pixel waits until the first picture is really finished
 }, 30)));
