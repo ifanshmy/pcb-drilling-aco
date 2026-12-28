@@ -127,21 +127,37 @@ const SCENES = {
   answer: { live: true, machine: 1, pose: (S, p, t) => S.machines.map((m) => m.pose((t * 0.7) % (m.finish + 1.5), t, 0, 0.7))[1], shot: () => look([-88, 26, 74], [-120, 5, -2], 34, 0.004, 0.17) },
 };
 
-// ---------- welcome screen: the route is drawn hole by hole while the 3D machines are prepared, and scrolling starts after that ----------
-const welcome = $('#welcome'), body = document.body, plan = routeMap($('.route', welcome), 1, true), stops = [0, ...routes[1].route, 0].map((i) => points[i]);
-let loaded = 0, drawn = 0, skip = 0; if (!location.hash) { history.scrollRestoration = 'manual'; scrollTo({ top: 0, behavior: 'instant' }); }        // after a refresh, begin at the top again
-function drawPlan() { drawn = calm.matches ? loaded : Math.min(loaded, drawn + Math.max(0.004, (loaded - drawn) * 0.14)); const q = drawn * 21, leg = Math.min(20, Math.floor(q)), a = stops[leg], b = stops[leg + 1], k = q - leg; plan(leg, mix(a[0], b[0], k), mix(a[1], b[1], k), leg); if (body.classList.contains('locked') && drawn < 1) requestAnimationFrame(drawPlan); }
-const report = (p) => { loaded = p; $('.done', welcome).textContent = `${Math.round(p * 100)}%`; $('.bar i', welcome).style.transform = `scaleX(${p})`; };
+// ---------- welcome screen: a small machine drills the ACO route again and again while the 3D machines are prepared, and scrolling starts after that ----------
+// These animations are handed to the browser once and then run beside this program, so they do not stop when it is busy.
+const welcome = $('#welcome'), body = document.body, bar = $('.bar i', welcome); let skip = 0;
+if (!location.hash) { history.scrollRestoration = 'manual'; scrollTo({ top: 0, behavior: 'instant' }); }        // after a refresh, begin at the top again
+{ const plan = $('.plan', welcome), u = (v) => `calc(${v.toFixed(2)} * var(--u))`, X = (p) => p[0] + 12, Y = (p) => 192 - p[1], stops = [0, ...routes[1].route, 0].map((i) => points[i]), PACE = 300, DWELL = 0.11, REST = 0.7;      // twice the real speed
+  const add = (name, css = {}) => { const e = document.createElement('i'); e.className = name; Object.assign(e.style, css); plan.append(e); return e; }, legs = stops.slice(1).map((b, i) => ({ a: stops[i], b, mm: Math.hypot(b[0] - stops[i][0], b[1] - stops[i][1]) }));
+  const total = legs.reduce((n, l) => n + l.mm / PACE + DWELL, 0) + REST, run = (e, frames) => { if (!calm.matches) e.animate(frames, { duration: total * 1000, iterations: Infinity }); };
+  const pads = points.map((p, i) => add(i ? 'pad' : 'pad home', { left: u(X(p)), top: u(Y(p)) })), H = stops[0], at = (p, k = 1) => `translate(${u(X(p))}, ${u(Y(p))}) scale(${k})`, head = [{ offset: 0, transform: at(H) }], rx = [{ offset: 0, transform: `translateX(${u(X(H))})` }], ry = [{ offset: 0, transform: `translateY(${u(Y(H))})` }]; let t = 0;
+  legs.forEach((l, i) => {
+    const from = t / total, to = (t + l.mm / PACE) / total, turn = `rotate(${Math.atan2(Y(l.b) - Y(l.a), X(l.b) - X(l.a))}rad)`, line = add('leg', { left: u(X(l.a)), top: u(Y(l.a)), width: u(l.mm), transform: turn }), hold = { offset: 0.97, opacity: 1 }, end = { offset: 1, opacity: 0 };
+    run(line, [{ offset: 0, transform: `${turn} scaleX(0)`, opacity: 1 }, { offset: from, transform: `${turn} scaleX(0)`, opacity: 1, easing: 'ease-in-out' }, { offset: to, transform: `${turn} scaleX(1)`, opacity: 1 }, { ...hold, transform: `${turn} scaleX(1)` }, { ...end, transform: `${turn} scaleX(1)` }]);
+    for (const [list, make] of [[head, at], [rx, (p) => `translateX(${u(X(p))})`], [ry, (p) => `translateY(${u(Y(p))})`]]) { list.at(-1).easing = 'ease-in-out'; list.push({ offset: to, transform: make(l.b) }); } t += l.mm / PACE;
+    if (i < 20) { const dot = add('dot', { left: u(X(l.b)), top: u(Y(l.b)) }), hit = (t + DWELL / 2) / total; run(dot, [{ offset: 0, opacity: 0 }, { offset: hit, opacity: 0 }, { offset: hit + 0.002, opacity: 1 }, hold, end]); head.push({ offset: hit, transform: at(l.b, 0.8) }); } t += DWELL; const go = t / total; head.push({ offset: go, transform: at(l.b) }); rx.push({ ...rx.at(-1), offset: go, easing: undefined }); ry.push({ ...ry.at(-1), offset: go, easing: undefined });
+  });
+  for (const [e, list] of [[add('rail x', { transform: rx[0].transform }), rx], [add('rail y', { transform: ry[0].transform }), ry], [add('head', { transform: at(H) }), head]]) { list.push({ ...list.at(-1), offset: 1 }); run(e, list.map(({ easing, ...q }) => (easing ? { ...q, easing } : q))); }
+  const bit = document.createElement('i'); bit.className = 'bit'; $('.head', plan).append(bit); if (!calm.matches) bit.animate({ transform: ['rotate(0turn)', 'rotate(1turn)'] }, { duration: 380, iterations: Infinity }); }
+let shown = 0; const report = (p, text, next = p) => {      // says what is being prepared; the bar keeps creeping towards the next step, so it never stands still
+  if (text) $('.now', welcome).textContent = text; if (calm.matches) { bar.style.transform = `scaleX(${p})`; return; }
+  const now = new DOMMatrix(getComputedStyle(bar).transform).a, from = Math.max(now, shown); shown = p; bar.animate([{ transform: `scaleX(${from})`, easing: 'ease-out' }, { transform: `scaleX(${Math.max(from, p)})`, offset: 0.12, easing: 'cubic-bezier(.2, .6, .4, 1)' }, { transform: `scaleX(${Math.max(from, next)})` }], { duration: 2400, fill: 'forwards' });
+};
 function canStart(text) { clearTimeout(skip); if (text) $('.by-hand', welcome).textContent = text; body.classList.add('can-start'); $(text ? '.by-hand' : '.by-itself', welcome).focus({ preventScroll: true }); }
-function enter(auto) { body.classList.remove('locked'); if (S) S.resize(); benches.forEach((b) => (b.last = '')); dirty = true; page(); $('header .auto-play').focus({ preventScroll: true }); if (auto) setTour(true); }
+function enter(auto) { body.classList.remove('locked'); if (S) S.resize(); benches.forEach((b) => (b.last = '')); dirty = true; page(); $('header .auto-play').focus({ preventScroll: true }); if (auto) setTour(true); setTimeout(() => welcome.remove(), 700); }
 $('.by-itself', welcome).onclick = () => enter(true); $('.by-hand', welcome).onclick = () => enter(false);
 
-const breathe = () => new Promise((done) => setTimeout(done));        // lets the page answer clicks and scrolling between two heavy steps
+const breathe = () => new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 80); });        // lets the page show the next message between two heavy steps (a hidden tab draws no frames, so it also goes on after 80 ms)
 async function studio() {
+  report(0, 'Polishing the metal parts', 0.18); await breathe();
   const canvas = $('#gl'), renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', preserveDrawingBuffer: true }); renderer.debug.checkShaderErrors = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(30, 16 / 9, 1, 2600), user = eye.clone(), M = createMaterials(); report(0.2); await breathe();
-  const print = boardTextures(points); report(0.25); await breathe(); const kit = Object.assign(createKit(points, M, print), { speed, drill }); report(0.35); await breathe();
-  const info = { hall: buildHall(scene, kit, 240), exposure: 1.2 }; report(0.45); await breathe();
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(30, 16 / 9, 1, 2600), user = eye.clone(), M = createMaterials(); report(0.2, 'Printing the circuit board', 0.24); await breathe();
+  const print = boardTextures(points); report(0.25, 'Putting the drilling machine together', 0.34); await breathe(); const kit = Object.assign(createKit(points, M, print), { speed, drill }); report(0.35, 'Building the factory', 0.44); await breathe();
+  const info = { hall: buildHall(scene, kit, 240), exposure: 1.2 }; report(0.45, 'Turning on the lights', 0.54); await breathe();
   const machines = routes.map((r, i) => { const m = new Machine(kit, r, ['#d7dadb', '#35d3b4', '#ff8f45', '#96a4ff'][i], (i - 1.5) * 240); scene.add(m.root); return m; });
   // same lights as the film
   const sun = (colour, power) => { const l = new THREE.DirectionalLight(colour, power); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0003; scene.add(l, l.target); return l; };
@@ -152,11 +168,16 @@ async function studio() {
     work.position.set(x + m.carriage.position.x + 7, 15, 9); work.target.position.set(x + m.carriage.position.x, 0, 0); work.target.updateMatrixWorld();
   };
   // light that comes from the room itself: start with an even grey room, then photograph the lit hall twice
-  const maker = new THREE.PMREMGenerator(renderer), grey = new THREE.Scene(); grey.background = new THREE.Color('#c0c1c1').multiplyScalar(1.6 / Math.PI); scene.environment = maker.fromScene(grey).texture; report(0.55); await breathe();
+  const maker = new THREE.PMREMGenerator(renderer), grey = new THREE.Scene(); grey.background = new THREE.Color('#c0c1c1').multiplyScalar(1.6 / Math.PI); scene.environment = maker.fromScene(grey).texture; report(0.55, 'Painting the machines', 0.74); await breathe();
   const fast = new Picture(renderer, scene, info), full = new Picture(renderer, scene, info), raceFast = new Picture(renderer, scene, { ...info, noMirror: true }), raceFull = new Picture(renderer, scene, { ...info, noMirror: true });
-  renderer.setRenderTarget(fast.colour); const ready = renderer.compileAsync(scene, eye); renderer.setRenderTarget(null); await Promise.all([ready, fast.warm()]); report(0.75); await breathe();      // the graphics card prepares all materials at the same time, while the page stays usable
+  // the graphics card prepares the materials side by side; they and their surface pictures are handed over a few at a time, so the welcome screen keeps moving
+  const seen = new Set(), pictures = new Set(), waiting = [fast.warm()], parts = []; await breathe();
+  scene.traverse((o) => { if (!o.isMesh) return; const kind = [o.material.uuid, o.isInstancedMesh, !!o.instanceColor, !!o.geometry.attributes.color].join(); if (seen.has(kind)) return; seen.add(kind); parts.push(o); for (const v of Object.values(o.material)) if (v?.isTexture && v.image) pictures.add(v); });
+  for (let i = 0; i < parts.length; i += 3) { renderer.setRenderTarget(fast.colour); for (const o of parts.slice(i, i + 3)) waiting.push(renderer.compileAsync(o, eye, scene)); renderer.setRenderTarget(null); await breathe(); }
+  for (const v of pictures) { renderer.initTexture(v); await breathe(); }
+  await Promise.all(waiting); report(0.75, 'Adding shadows and reflections', 0.84); await breathe();      // the graphics card prepares all materials at the same time, while the page stays usable
   machines.forEach((m) => (m.root.visible = false)); lightOn(machines[1], 400);
-  for (let i = 0; i < 2; i++) { scene.environment = maker.fromScene(scene, 0, 1, 2400, { position: new THREE.Vector3(-120, 26, 34) }).texture; report(0.85 + i * 0.07); await breathe(); }
+  for (let i = 0; i < 2; i++) { scene.environment = maker.fromScene(scene, 0, 1, 2400, { position: new THREE.Vector3(-120, 26, 34) }).texture; report(0.85 + i * 0.07, i ? 'Starting the drills' : null, 0.9 + i * 0.08); await breathe(); }
   scene.environmentIntensity = 0.8; machines.forEach((m) => (m.root.visible = true));
 
   // two sizes of picture: a smaller one while things move, a full one built up over a few frames when they stop
@@ -216,7 +237,7 @@ function frame(now) {
 }
 addEventListener('scroll', () => { scrolled = performance.now(); page(); }, { passive: true }); addEventListener('resize', () => { benches.forEach((b) => (b.last = '')); if (S) S.resize(); dirty = true; page(); });
 page(); drills.forEach((show, k) => show({ dist: 0, clock: 0, done: 0, leg: 0, x: 0, y: 0, home: false }, 0)); showRace(routes.map(() => ({ clock: 0, dist: 0, done: 0, home: false })));
-drawPlan(); skip = setTimeout(() => canStart('Continue while it loads'), 25000);                               // a very slow device must not be locked out
+skip = setTimeout(() => canStart('Continue while it loads'), 25000);                               // a very slow device must not be locked out
 Promise.resolve(document.fonts?.ready).then(() => requestAnimationFrame(() => setTimeout(async () => {      // show the text first, then prepare the machine
   try { S = await studio(); } catch (e) { console.warn('3D is not available', e); document.body.classList.add('flat'); report(1); canStart(); routes.slice(0, 2).forEach((r, k) => drills[k]({ dist: r.length, clock: r.length / speed + 4, done: 20, leg: 20, x: 0, y: 0, home: true }, 1)); return; }
   S.resize(); window.site = { S, films, SCENES, tour, TOUR, TOTAL, get sound() { return sound; } }; requestAnimationFrame((n) => { last = n; frame(n); const gl = S.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); document.body.classList.add('ready'); report(1); canStart(); });      // reading one pixel waits until the first picture is really finished

@@ -59,15 +59,21 @@
   html:has(.locked) { overflow: hidden; } .locked :is(header, main, footer, .skip) { visibility: hidden; }
   #welcome { position: fixed; inset: 0; z-index: 30; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: clamp(28px, 6vw, 110px); padding: clamp(24px, 6vh, 64px) var(--edge); background: rgba(8, 12, 13, .84); transition: opacity .6s, visibility 0s .6s; }
   body:not(.locked) #welcome { opacity: 0; visibility: hidden; }
-  #welcome .route { justify-self: end; --c: var(--aco); } #welcome .route svg { display: block; height: min(72vh, 46vw); }
+  /* the small drilling machine: only transform and opacity move, so it keeps running while the browser is busy preparing the 3D machines */
+  .plan { --u: calc(min(74vh, 44vw) / 204); position: relative; justify-self: end; width: calc(184 * var(--u)); height: calc(204 * var(--u)); background: var(--mask); border-radius: 4px; box-shadow: 0 0 0 calc(5 * var(--u)) #8a5a38, 0 24px 60px rgba(0, 0, 0, .5); overflow: hidden; }
+  .plan i { position: absolute; display: block; } .plan .leg { height: calc(1.8 * var(--u)); margin-top: calc(-.9 * var(--u)); background: var(--aco); transform-origin: 0 50%; }
+  .plan .pad, .plan .dot { width: calc(9 * var(--u)); height: calc(9 * var(--u)); margin: calc(-4.5 * var(--u)); border-radius: 50%; border: calc(2.2 * var(--u)) solid var(--gold); } .plan .dot { z-index: 1; background: var(--night); border-color: var(--aco); } .plan .pad.home { border-radius: 0; background: var(--gold); }
+  .plan .rail { z-index: 2; left: 0; top: 0; background: rgba(243, 244, 239, .2); } .plan .rail.x { width: calc(3 * var(--u)); height: 100%; margin-left: calc(-1.5 * var(--u)); } .plan .rail.y { height: calc(3 * var(--u)); width: 100%; margin-top: calc(-1.5 * var(--u)); }
+  .plan .head { z-index: 3; left: 0; top: 0; width: calc(28 * var(--u)); height: calc(28 * var(--u)); margin: calc(-14 * var(--u)); border-radius: 50%; border: calc(3.4 * var(--u)) solid #d7dadb; background: rgba(215, 218, 219, .16); box-shadow: 0 calc(3 * var(--u)) calc(7 * var(--u)) rgba(0, 0, 0, .5); }
+  .plan .bit { inset: 22%; border-radius: 50%; background: conic-gradient(#f3f4ef 0 12%, #59666a 12% 50%, #f3f4ef 50% 62%, #59666a 62%); }
   #welcome h2 { font-size: clamp(38px, min(5.6vw, 11vh), 92px); } #welcome .text > p { margin-top: 20px; font-size: clamp(18px, 1.5vw, 22px); max-width: 38ch; }
-  #welcome .percent { font: 700 clamp(18px, 1.5vw, 22px) var(--display); font-variant-numeric: tabular-nums; }
-  #welcome .bar { height: 6px; margin-top: 12px; max-width: 420px; background: rgba(255, 255, 255, .16); overflow: hidden; } #welcome .bar i { display: block; height: 100%; background: var(--aco); transform: scaleX(0); transform-origin: 0 0; transition: transform .5s; }
+  #welcome .now { font: 700 clamp(18px, 1.5vw, 22px) var(--display); } #welcome .wait small { display: block; margin-top: 12px; font-size: 16px; color: var(--soft); }
+  #welcome .bar { height: 8px; margin-top: 14px; width: min(420px, 100%); background: rgba(255, 255, 255, .16); overflow: hidden; } #welcome .bar i { display: block; height: 100%; background: var(--aco); transform: scaleX(0); transform-origin: 0 0; }
   #welcome .wait, #welcome .choose { grid-area: 1 / 1; } #welcome .step { display: grid; margin-top: 30px; } #welcome .start { margin: 0; gap: 14px; }
   #welcome .choose { visibility: hidden; opacity: 0; transition: opacity .35s; } .can-start #welcome .choose { visibility: visible; opacity: 1; } .can-start #welcome .wait { visibility: hidden; }
   #welcome button { height: 54px; padding: 0 24px; border: 0; border-radius: 4px; font-weight: 600; background: var(--light); color: var(--ink); } #welcome button:hover { background: #fff; } #welcome button:active { transform: translateY(1px); }
   #welcome .by-hand { background: none; color: var(--light); box-shadow: inset 0 0 0 1.5px currentColor; } #welcome .by-hand:hover { background: rgba(128, 140, 140, .28); }
-  @media (max-width: 900px), (max-aspect-ratio: 1/1) { #welcome { grid-template-columns: 1fr; align-content: center; } #welcome .route { justify-self: start; order: -1; } #welcome .route svg { height: min(38vh, 80vw); } #welcome .step { margin-top: 22px; } #welcome .choose button { width: 100%; } }
+  @media (max-width: 900px), (max-aspect-ratio: 1/1) { #welcome { grid-template-columns: 1fr; align-content: center; } .plan { --u: calc(min(38vh, 78vw) / 204); justify-self: start; order: -1; margin: 8px; } #welcome .step { margin-top: 22px; } #welcome .choose button { width: 100%; } }
   .film { position: relative; min-height: calc(var(--len) * 1vh); }
   .pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
   .solid { position: relative; min-height: 100vh; min-height: 100lvh; padding: calc(var(--bar) + clamp(48px, 9vh, 110px)) var(--edge) clamp(64px, 11vh, 130px); }
@@ -193,11 +199,12 @@
     .lines { min-height: 5.6em; } .chart text { font-size: 25px; } .results { min-width: 0; font-size: 15px; } .results td { font-size: 16px; } .results thead th { font-size: 14px; vertical-align: bottom; } .results :is(th, td) { padding-right: 6px; } .results tbody th { font-size: 21px; }
     .cells p { font-size: 14px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
   @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 </style>
 </head>
-<body class="locked">
+<body>
+<script>/* lock the page while it loads, but open it again if anything goes wrong */ document.body.classList.add('locked'); addEventListener('error', () => { if (!document.body.classList.contains('can-start')) document.body.classList.remove('locked'); });</script>
 <a class="skip" href="#budget">Skip to the content</a>
 <div id="welcome" role="dialog" aria-modal="true" aria-labelledby="hello">
   <div class="text">
@@ -205,13 +212,12 @@
     <h2 id="hello">Welcome to the drilling floor</h2>
     <p>See how a shorter drilling route helps a factory finish 480 circuit boards on time.</p>
     <div class="step">
-      <div class="wait"><div class="percent"><span role="status">Getting the machines ready</span> <span class="done" aria-hidden="true">0%</span></div><div class="bar" aria-hidden="true"><i></i></div></div>
+      <div class="wait"><div class="now" role="status">Opening the factory</div><div class="bar" aria-hidden="true"><i></i></div><small>This takes a few seconds.</small></div>
       <div class="choose start"><button class="by-itself">Auto play with sound</button><button class="by-hand">Scroll by myself</button></div>
     </div>
   </div>
-  <div class="route" aria-hidden="true"></div>
+  <div class="plan" aria-hidden="true"></div>
 </div>
-<noscript><style>html:has(.locked) { overflow: auto; } .locked :is(header, main, footer, .skip) { visibility: visible; } #welcome { display: none; }</style></noscript>
 <header>
   <div class="name"><a href="#question">Irfan Syahmi</a> / <button class="matric" aria-pressed="false" title="Click to hide or show">A200958</button></div>
   <nav id="links" aria-label="Sections">
