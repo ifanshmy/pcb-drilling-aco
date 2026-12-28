@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCB drilling simulation</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #07090a; color: #f4f2ec; font: 15px/1.3 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; display: grid; place-items: center; }
+  #stage { position: relative; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .solid { fill: currentColor; stroke: none; }
+
+  #loading { position: absolute; inset: auto 0 46% 0; text-align: center; color: #c6ccca; margin: 0; }
+  #start { position: absolute; left: 5.4%; top: 66%; }
+  #go { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 26px 0 20px; border-radius: 26px; background: #f4f2ec; color: #0c1011; font-size: 17px; font-weight: 600; transition: background .15s; }
+  #go:hover { background: #fff; }
+  #go:focus-visible { outline-offset: 4px; }
+
+  #bar { position: fixed; inset: auto 0 0 0; padding: 44px 24px 14px; background: linear-gradient(transparent, rgba(5, 7, 8, .88) 62%); transition: opacity .3s; }
+  .idle #bar { opacity: 0; pointer-events: none; }
+  .idle { cursor: none; }
+  #track { display: flex; gap: 3px; }
+  #track button { position: relative; flex: 1 1 0; height: 20px; }
+  #track i { position: absolute; inset: 8px 0; border-radius: 2px; background: linear-gradient(90deg, #f4f2ec calc(var(--p, 0) * 100%), rgba(255, 255, 255, .28) 0); transition: inset .12s; }
+  #track button:hover i, #track button:focus-visible i { inset: 6px 0; }
+  #track button::after { content: attr(data-name); position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); padding: 5px 10px; border-radius: 6px; background: #f4f2ec; color: #0c1011; font-size: 13px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
+  #track button:first-child::after { left: 0; transform: none; }
+  #track button:last-child::after { left: auto; right: 0; transform: none; }
+  #track button:hover::after, #track button:focus-visible::after { opacity: 1; }
+  #tools { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+  #tools button { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 10px; color: #e4e6e3; transition: background .12s; }
+  #tools button:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+  #tools button[aria-pressed="true"]:not(#play) { background: #f4f2ec; color: #0c1011; }
+  #clock { margin-left: 12px; font-variant-numeric: tabular-nums; }
+  #chapter { margin-left: 14px; padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .28); color: #c6ccca; }
+  #hint { margin: 0 auto; color: #c6ccca; }
+  .gap { flex: 1; }
+  .playing .when-paused, body:not(.playing) .when-playing { display: none; }
+  #record[aria-pressed="true"] { background: #c4281f !important; color: #fff !important; }
+  #live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (max-width: 760px) { #chapter, #hint { display: none; } #bar { padding-inline: 12px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="ui" role="img" aria-label="3D simulation of a CNC machine drilling a circuit board"></canvas>
+  <p id="loading">Preparing the factory…</p>
+  <div id="start" hidden><button id="go"><svg viewBox="0 0 24 24"><path class="solid" d="M7 4.6v14.8a.8.8 0 0 0 1.2.7l12-7.4a.8.8 0 0 0 0-1.4l-12-7.4a.8.8 0 0 0-1.2.7z"/></svg>Play film</button></div>
+  <p id="live" aria-live="polite"></p>
+</main>
+<nav id="bar" aria-label="Film controls">
+  <div id="track"></div>
+  <div id="tools">
+    <button id="prev" aria-label="Previous chapter" title="Previous chapter (Left arrow)"><svg viewBox="0 0 24 24"><path class="solid" d="M19 5.6v12.8a.7.7 0 0 1-1.1.6L8.6 12.600a.7.7 0 0 1 0-1.200L17.900 5a.7.7 0 0 1 1.100.6z"/><path d="M5.500 5.500v13"/></svg></button>
+    <button id="play" aria-label="Play" title="Play (Space)"><svg viewBox="0 0 24 24" class="when-paused"><path class="solid" d="M7 4.600v14.800a.8.8 0 0 0 1.200.7l12-7.400a.8.8 0 0 0 0-1.400l-12-7.400a.8.8 0 0 0-1.200.7z"/></svg><svg viewBox="0 0 24 24" class="when-playing"><rect class="solid" x="6" y="4.500" width="4.200" height="15" rx="1"/><rect class="solid" x="13.800" y="4.500" width="4.200" height="15" rx="1"/></svg></button>
+    <button id="next" aria-label="Next chapter" title="Next chapter (Right arrow)"><svg viewBox="0 0 24 24"><path class="solid" d="M5 5.600v12.800a.7.7 0 0 0 1.100.6l9.300-6.400a.7.7 0 0 0 0-1.200L6.100 5A.7.7 0 0 0 5 5.600z"/><path d="M18.500 5.500v13"/></svg></button>
+    <span id="clock"></span><span id="chapter"></span><span class="gap"></span>
+    <span id="hint" hidden>Drag to turn, scroll to zoom, right-drag to move</span><span class="gap"></span>
+    <button id="camera" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3.200 19.600 7.600v8.800L12 20.800l-7.600-4.400V7.600z"/><path d="M4.600 7.700 12 12l7.400-4.300M12 12v8.600"/></svg></button>
+    <button id="sound" aria-pressed="false" aria-label="Turn on machine sound (M)" title="Turn on machine sound (M)"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9.200a4 4 0 0 1 0 5.600M18.200 6.500a7.800 7.800 0 0 1 0 11"/></svg></button>
+    <button id="record" aria-pressed="false" aria-label="Save as video" title="Save as video"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.800 12 15.300l4.500-4.500M5 19.500h14"/></svg></button>
+    <button id="full" aria-label="Full screen (F)" title="Full screen (F)"><svg viewBox="0 0 24 24"><path d="M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15"/></svg></button>
+  </div>
+</nav>
+<script type="module">/*SCRIPT*/</script>
+</body>
+</html>
