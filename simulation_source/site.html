@@ -57,21 +57,33 @@
 
   /* welcome screen: the page cannot scroll until the 3D machines are ready */
   html:has(.locked) { overflow: hidden; } .locked :is(header, main, footer, .skip) { visibility: hidden; }
-  #welcome { position: fixed; inset: 0; z-index: 30; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: clamp(28px, 6vw, 110px); padding: clamp(24px, 6vh, 64px) var(--edge); background: rgba(8, 12, 13, .84); transition: opacity .6s, visibility 0s .6s; }
+  #welcome { position: fixed; inset: 0; z-index: 30; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: clamp(28px, 6vw, 110px); padding: clamp(24px, 6vh, 64px) var(--edge); background: var(--night); transition: opacity .55s .5s, visibility 0s 1.05s; }
   body:not(.locked) #welcome { opacity: 0; visibility: hidden; }
-  /* the drilling route: only transform and opacity change, so it keeps moving while the browser prepares the 3D view */
-  .plan { --u: calc(min(72vh, 46vw) / 188); position: relative; justify-self: end; width: calc(172 * var(--u)); height: calc(188 * var(--u)); }
-  .plan i { position: absolute; display: block; } .plan .leg { height: calc(2.2 * var(--u)); margin-top: calc(-1.1 * var(--u)); border-radius: calc(1.1 * var(--u)); background: var(--aco); transform-origin: 0 50%; }
-  .plan .hole, .plan .done { width: calc(7.2 * var(--u)); height: calc(7.2 * var(--u)); margin: calc(-3.6 * var(--u)); border-radius: 50%; border: calc(1.2 * var(--u)) solid var(--soft); background: var(--night); } .plan .done { border: 0; background: var(--aco); } .plan .home { border: 0; border-radius: 0; background: var(--gold); }
-  .plan .tip { left: 0; top: 0; width: calc(5 * var(--u)); height: calc(5 * var(--u)); margin: calc(-2.5 * var(--u)); border-radius: 50%; background: var(--light); }
-  #welcome h2 { font-size: clamp(38px, min(5.6vw, 11vh), 92px); } #welcome .text > p { margin-top: 20px; font-size: clamp(18px, 1.5vw, 22px); max-width: 38ch; }
+  #welcome .text { position: relative; transition: opacity .25s; } body:not(.locked) #welcome .text { opacity: 0; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  #welcome .text > * { animation: rise .8s cubic-bezier(.2, .7, .2, 1) both; } #welcome h2 { animation-delay: .08s !important; } #welcome .text > p:not(.who) { animation-delay: .16s; } #welcome .step { animation-delay: .24s !important; }
+  /* a sheet of brushed steel fills the screen; every hole the drill reaches lets the light of the factory through. Only transform and opacity change, so it keeps moving while the browser prepares the 3D view */
+  .plan { --u: calc(min(74vh, 44vw) / 188); position: fixed; inset: 0; overflow: hidden; perspective: calc(420 * var(--u)); perspective-origin: 40% 50%; }
+  .plan i { position: absolute; display: block; }
+  .sheet { position: absolute; right: calc(var(--edge) + 2vw); top: calc(50% - 94 * var(--u)); width: calc(172 * var(--u)); height: calc(188 * var(--u)); transform: rotateX(9deg) rotateY(-19deg) rotateZ(1.5deg); animation: drift 14s ease-in-out infinite alternate; }
+  @keyframes drift { from { transform: rotateX(12deg) rotateY(-24deg) rotateZ(2.5deg); } to { transform: rotateX(6deg) rotateY(-14deg) rotateZ(.5deg); } }
+  .plan .steel { inset: calc(-230 * var(--u)) calc(-260 * var(--u)) calc(-420 * var(--u)) calc(-620 * var(--u)); background: linear-gradient(97deg, rgba(4, 7, 8, .93) 22%, rgba(5, 9, 10, .74) 46%, rgba(10, 16, 17, .2) 61%, rgba(200, 222, 220, .13) 67%, rgba(10, 16, 17, .28) 74%, rgba(4, 7, 8, .85) 92%), linear-gradient(rgba(4, 7, 8, .8) 22%, transparent 37%, transparent 48%, rgba(4, 7, 8, .84) 63%), url(steel.webp) 0 0 / 820px; }
+  .plan .leg { overflow: hidden; height: calc(1.9 * var(--u)); margin-top: calc(-.95 * var(--u)); transform-origin: 0 50%; background: linear-gradient(#07362d, #1c9a83 calc(var(--h) - 20%), #e2fff8 var(--h), #35d3b4 calc(var(--h) + 13%), #13705f calc(var(--h) + 42%), #07362d); }
+  .plan .hole { width: calc(5 * var(--u)); height: calc(5 * var(--u)); margin: calc(-2.5 * var(--u)); border-radius: 50%; background: radial-gradient(circle at 60% 66%, #aebab8, #3b4546 34%, #0a0e0f 78%); box-shadow: 0 0 0 calc(.35 * var(--u)) rgba(0, 0, 0, .4), calc(.35 * var(--u)) calc(.5 * var(--u)) 0 calc(.35 * var(--u)) rgba(215, 230, 227, .3); }
+  .plan .home { border-radius: calc(.8 * var(--u)); background: linear-gradient(135deg, #fff3cf, #e6bf6c 34%, #8f6a24 62%, #e6bf6c 82%, #b98f3f); }
+  .plan .done { width: calc(40 * var(--u)); height: calc(40 * var(--u)); margin: calc(-20 * var(--u)); background: radial-gradient(circle at 51.2% 51.6%, #fffdf8 0 calc(2.1 * var(--u)), #dff3ec calc(2.35 * var(--u)), transparent calc(2.6 * var(--u))), radial-gradient(circle, #56716b 0 calc(2.7 * var(--u)), #101a19 calc(2.95 * var(--u)), #b9cdc8 calc(3.15 * var(--u)), #47544f calc(3.45 * var(--u)), rgba(214, 240, 232, .3) calc(3.7 * var(--u)), rgba(150, 214, 200, .1) calc(8 * var(--u)), transparent calc(19 * var(--u))); }
+  .plan .beam { left: 50%; top: 50%; height: calc(8 * var(--u)); margin-top: calc(-4 * var(--u)); transform-origin: 0 50%; background: radial-gradient(100% 50% at 0 50%, rgba(240, 252, 247, .3), rgba(190, 228, 218, .1) 50%, transparent); }
+  .plan .sheen { left: 0; top: 0; width: calc(44 * var(--u)); height: calc(300 * var(--u)); transform-origin: 0 0; background: linear-gradient(90deg, transparent, rgba(226, 255, 248, .16) 30%, rgba(244, 255, 252, .95) 50%, rgba(226, 255, 248, .16) 70%, transparent); }
+  .plan .tip { left: 0; top: 0; width: calc(14 * var(--u)); height: calc(14 * var(--u)); margin: calc(-7 * var(--u)); background: radial-gradient(closest-side, #fff 16%, rgba(232, 255, 249, .5) 23%, rgba(120, 220, 200, .14) 50%, transparent); }
+  #welcome h2, #welcome .now b { background: linear-gradient(104deg, #fff 6%, #d3e6e0 40%, #35d3b4 96%); background-clip: text; -webkit-background-clip: text; color: transparent; }
+  #welcome h2 { font-size: clamp(38px, min(5.6vw, 11vh), 92px); width: fit-content; padding-bottom: .14em; margin-bottom: -.14em; } #welcome .text > p { margin-top: 20px; font-size: clamp(18px, 1.5vw, 22px); max-width: 38ch; }
   #welcome .now { display: flex; justify-content: space-between; width: min(420px, 100%); font-weight: 600; } #welcome .now b { font-variant-numeric: tabular-nums; }
-  #welcome .bar { height: 3px; margin-top: 12px; width: min(420px, 100%); background: rgba(255, 255, 255, .16); overflow: hidden; } #welcome .bar i { display: block; height: 100%; background: var(--aco); transform: scaleX(0); transform-origin: 0 0; }
+  #welcome .bar { height: 3px; margin-top: 12px; width: min(420px, 100%); background: rgba(255, 255, 255, .16); overflow: hidden; } #welcome .bar i { display: block; height: 100%; background: linear-gradient(90deg, #13705f, #35d3b4 60%, #e2fff8); transform: scaleX(0); transform-origin: 0 0; }
   #welcome .wait, #welcome .choose { grid-area: 1 / 1; } #welcome .step { display: grid; margin-top: 30px; } #welcome .start { margin: 0; gap: 14px; }
   #welcome .choose { visibility: hidden; opacity: 0; transition: opacity .35s; } .can-start #welcome .choose { visibility: visible; opacity: 1; } .can-start #welcome .wait { visibility: hidden; }
   #welcome button { height: 54px; padding: 0 24px; border: 0; border-radius: 4px; font-weight: 600; background: var(--light); color: var(--ink); } #welcome button:hover { background: #fff; } #welcome button:active { transform: translateY(1px); }
   #welcome .by-hand { background: none; color: var(--light); box-shadow: inset 0 0 0 1.5px currentColor; } #welcome .by-hand:hover { background: rgba(128, 140, 140, .28); }
-  @media (max-width: 900px), (max-aspect-ratio: 1/1) { #welcome { grid-template-columns: 1fr; align-content: center; } .plan { --u: calc(min(38vh, 80vw) / 188); justify-self: start; order: -1; } #welcome .step { margin-top: 22px; } #welcome .choose button { width: 100%; } }
+  @media (max-width: 900px), (max-aspect-ratio: 1/1) { #welcome { grid-template-columns: 1fr; align-content: end; } .plan { --u: calc(min(42vh, 84vw) / 188); perspective-origin: 50% 30%; } .sheet { right: auto; left: calc(50% - 86 * var(--u)); top: 5vh; } #welcome .text { padding-top: 46vh; } #welcome .step { margin-top: 22px; } #welcome .choose button { width: 100%; } }
   .film { position: relative; min-height: calc(var(--len) * 1vh); }
   .pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
   .solid { position: relative; min-height: 100vh; min-height: 100lvh; padding: calc(var(--bar) + clamp(48px, 9vh, 110px)) var(--edge) clamp(64px, 11vh, 130px); }
@@ -205,6 +217,7 @@
 <script>/* lock the page while it loads, but open it again if anything goes wrong */ document.body.classList.add('locked'); addEventListener('error', () => { if (!document.body.classList.contains('can-start')) document.body.classList.remove('locked'); });</script>
 <a class="skip" href="#budget">Skip to the content</a>
 <div id="welcome" role="dialog" aria-modal="true" aria-labelledby="hello">
+  <div class="plan" aria-hidden="true"><div class="sheet"><i class="steel"></i></div></div>
   <div class="text">
     <p class="who"><b>KKMM4843 Artificial Intelligence in Manufacturing</b></p>
     <h2 id="hello">Welcome to the drilling floor</h2>
@@ -214,8 +227,7 @@
       <div class="choose start"><button class="by-itself">Auto play with sound</button><button class="by-hand">Scroll by myself</button></div>
     </div>
   </div>
-  <div class="plan" aria-hidden="true"></div>
-</div>
+  </div>
 <header>
   <div class="name"><a href="#question">Irfan Syahmi</a> / <button class="matric" aria-pressed="false" title="Click to hide or show">A200958</button></div>
   <nav id="links" aria-label="Sections">

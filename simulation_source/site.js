@@ -1,7 +1,7 @@
 // The scrolling website: the same 3D machine and picture quality as the film, but the scroll position is the clock.
 // To rebuild website.html after a change: npm install three esbuild,
 // npx esbuild site.js --bundle --minify --format=esm --outfile=out.js, put out.js in place of /*SCRIPT*/ in site.html,
-// and put the two still_*.webp pictures in place of their names as data:image/webp;base64 text.
+// and put the still_*.webp and steel.webp pictures in place of their names as data:image/webp;base64 text.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createKit, Machine, wx, LOAD } from './machine.js';
@@ -131,21 +131,26 @@ const SCENES = {
 // These animations are handed to the browser once and then run beside this program, so they do not stop when it is busy.
 const welcome = $('#welcome'), body = document.body, bar = $('.bar i', welcome); let skip = 0;
 if (!location.hash) { history.scrollRestoration = 'manual'; scrollTo({ top: 0, behavior: 'instant' }); }        // after a refresh, begin at the top again
-{ const plan = $('.plan', welcome), u = (v) => `calc(${v.toFixed(2)} * var(--u))`, X = (p) => p[0] + 6, Y = (p) => 182 - p[1], stops = [0, ...routes[1].route, 0].map((i) => points[i]), all = routes[1].length, duration = (all / speed) * 1000;
+{ const plan = $('.sheet', welcome), u = (v) => `calc(${v.toFixed(2)} * var(--u))`, X = (p) => p[0] + 6, Y = (p) => 182 - p[1], stops = [0, ...routes[1].route, 0].map((i) => points[i]), all = routes[1].length, duration = (all / speed) * 1000;
   const add = (name, css) => { const e = document.createElement('i'); e.className = name; Object.assign(e.style, css); plan.append(e); return e; }, at = (p) => ({ left: u(X(p)), top: u(Y(p)) }), move = (e, frames, iterations = 1) => { if (!calm.matches) e.animate(frames, { duration, iterations, fill: 'both' }); }, path = [{ offset: 0, transform: `translate(${u(X(stops[0]))}, ${u(Y(stops[0]))})` }], reached = []; let mm = 0;
+  // one band of light crosses the whole route: every bar holds its own copy, turned back to the screen, and shows only the piece that falls on it
+  const shine = (e, p, angle) => { if (calm.matches) return; const s = document.createElement('i'), to = (x) => ({ transform: `rotate(${-angle}rad) translate(${u(x - X(p))}, ${u(-60 - Y(p))}) skewX(-20deg)` }); s.className = 'sheen'; e.append(s); s.animate([to(-50), { ...to(330), offset: 0.62 }, to(330)], { duration: 3400, iterations: Infinity }); };
   stops.slice(1).forEach((b, i) => {
-    const a = stops[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), turn = `rotate(${Math.atan2(Y(b) - Y(a), X(b) - X(a))}rad)`, from = mm / all, to = Math.min(1, (mm += d) / all);
-    move(add('leg', { ...at(a), width: u(d), transform: turn }), [{ offset: 0, transform: `${turn} scaleX(0)` }, { offset: from, transform: `${turn} scaleX(0)` }, { offset: to, transform: `${turn} scaleX(1)` }, { offset: 1, transform: `${turn} scaleX(1)` }]);
+    const a = stops[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), angle = Math.atan2(Y(b) - Y(a), X(b) - X(a)), turn = `rotate(${angle}rad)`, from = mm / all, to = Math.min(1, (mm += d) / all), sin = Math.sin(angle), cos = Math.cos(angle);
+    const leg = add('leg', { ...at(a), width: u(d), transform: turn }); leg.style.setProperty('--h', `${50 + 42 * (0.5 * sin - 0.85 * cos)}%`); shine(leg, a, angle);
+    move(leg, [{ offset: 0, transform: `${turn} scaleX(0)` }, { offset: from, transform: `${turn} scaleX(0)` }, { offset: to, transform: `${turn} scaleX(1)` }, { offset: 1, transform: `${turn} scaleX(1)` }]);
     path.push({ offset: to, transform: `translate(${u(X(b))}, ${u(Y(b))})` }); if (i < 20) reached.push([b, to]);
   });
-  points.forEach((p, i) => add(i ? 'hole' : 'hole home', at(p))); for (const [p, k] of reached) move(add('done', at(p)), [{ offset: 0, opacity: 0 }, { offset: k, opacity: 0 }, { offset: Math.min(1, k + 0.012), opacity: 1 }, { offset: 1, opacity: 1 }]);
+  points.forEach((p, i) => add(i ? 'hole' : 'hole home', at(p))); for (const [p, k] of reached) { const e = add('done', at(p)), dx = X(p) - 70, dy = Y(p) - 105, beam = document.createElement('i'); beam.className = 'beam'; Object.assign(beam.style, { width: u(22 + 0.5 * Math.hypot(dx, dy)), transform: `rotate(${Math.atan2(dy, dx)}rad)` }); e.append(beam); move(e, [{ offset: 0, opacity: 0 }, { offset: k, opacity: 0 }, { offset: Math.min(1, k + 0.012), opacity: 1 }, { offset: 1, opacity: 1 }]); }
   if (!calm.matches) move(add('tip', {}), path, Infinity); }        // when the route is complete, the point simply goes round again
 let aim = 0; const report = (p, next = p) => {               // the bar keeps creeping towards the next step, so it never stands still
   $('.now b', welcome).textContent = `${Math.round(p * 100)}%`; if (calm.matches) { bar.style.transform = `scaleX(${p})`; return; } if (next === aim) return; aim = next;
   const from = new DOMMatrix(getComputedStyle(bar).transform).a; bar.animate([{ transform: `scaleX(${from})`, easing: 'ease-out' }, { transform: `scaleX(${Math.max(from, p)})`, offset: 0.04, easing: 'cubic-bezier(.2, .6, .4, 1)' }, { transform: `scaleX(${Math.max(from, next)})` }], { duration: 2400, fill: 'forwards' });
 };
 function canStart(text) { clearTimeout(skip); if (text) $('.by-hand', welcome).textContent = text; body.classList.add('can-start'); $(text ? '.by-hand' : '.by-itself', welcome).focus({ preventScroll: true, focusVisible: false }); }
-function enter(auto) { body.classList.remove('locked'); if (S) S.resize(); benches.forEach((b) => (b.last = '')); dirty = true; page(); $('header .auto-play').focus({ preventScroll: true }); if (auto) setTour(true); setTimeout(() => welcome.remove(), 700); }
+function enter(auto) {
+  if (!calm.matches) { const plan = $('.plan', welcome), b = welcome.querySelectorAll('.done')[9].getBoundingClientRect(); plan.style.transformOrigin = `${b.x + b.width / 2}px ${b.y + b.height / 2}px`; plan.animate({ transform: ['scale(1)', 'scale(34)'] }, { duration: 1050, easing: 'cubic-bezier(.6, 0, .75, .35)', fill: 'forwards' }); }      // fly through one of the holes into the factory
+  body.classList.remove('locked'); if (!calm.matches) for (const e of [$('header'), $('main')]) e.animate({ opacity: [0, 0, 1], offset: [0, 0.55, 1] }, 1300); if (S) S.resize(); benches.forEach((b) => (b.last = '')); dirty = true; page(); $('header .auto-play').focus({ preventScroll: true }); if (auto) setTour(true); setTimeout(() => welcome.remove(), 1100); }
 $('.by-itself', welcome).onclick = () => enter(true); $('.by-hand', welcome).onclick = () => enter(false);
 
 const breathe = () => new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 80); });        // lets the page show the next message between two heavy steps (a hidden tab draws no frames, so it also goes on after 80 ms)
