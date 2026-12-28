@@ -1,5 +1,6 @@
 // Draws the circuit board surface: tracks, pads, vias and printed labels.
 import * as THREE from 'three';
+import SAVED from './tracks.json';      // the tracks below, found once and saved, because the search takes half a second. make_tracks.mjs writes it.
 
 export const BOARD = { x0: -12, x1: 172, y0: -12, y1: 192, thick: 1.6 };
 const W = BOARD.x1 - BOARD.x0, H = BOARD.y1 - BOARD.y0;
@@ -24,7 +25,7 @@ const CHIPS = [
   { x: 58, y: 97, w: 11, h: 6, n: 7, name: 'U7' },
 ];
 
-function layout(points) {
+export function layout(points) {
   const rnd = random(11), pads = [], small = [];
   for (const c of CHIPS) {
     const pitch = 1.27, off = ((c.n - 1) * pitch) / 2;
@@ -50,7 +51,7 @@ function layout(points) {
 }
 
 // Route tracks on a 1 mm grid. A track never crosses another track or a drill pad.
-function routeTracks(points, pads) {
+export function routeTracks(points, pads) {
   const rnd = random(5), used = new Int32Array((W + 1) * (H + 1)), at = (x, y) => y * (W + 1) + x;
   const gx = (x) => Math.round(x - BOARD.x0), gy = (y) => Math.round(y - BOARD.y0);
   const block = (x, y, r, id) => {
@@ -120,7 +121,7 @@ function routeTracks(points, pads) {
 
 // Returns colour, surface (roughness + metal) and height textures
 export function boardTextures(points, size = 12) {
-  const holes = points.slice(1), { pads, small } = layout(holes), { tracks, vias } = routeTracks(holes, pads);
+  const holes = points.slice(1), { pads, small } = layout(holes), { tracks, vias } = SAVED.holes === holes.join() ? SAVED : routeTracks(holes, pads);
   const layer = (fill) => {
     const c = document.createElement('canvas'); c.width = W * size; c.height = H * size;
     const g = c.getContext('2d'); g.fillStyle = fill; g.fillRect(0, 0, c.width, c.height);

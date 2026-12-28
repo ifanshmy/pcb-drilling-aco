@@ -61,6 +61,12 @@ export class Picture {
   }
   setSize(w, h) { if (w === this.w && h === this.h) return; this.w = w; this.h = h; for (const t of [this.colour, this.ao, this.lit, this.sum]) t.setSize(w, h); this.mirror.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); this.bloom.setSize(w, h); for (const p of [this.aoPass, this.mix, this.lens]) p.material.uniforms.uSize.value.set(w, h); }
 
+  // asks the graphics card to prepare every effect in the background, before the first picture
+  async warm() {
+    const b = this.bloom, make = (list) => { const g = new THREE.Group(); for (const m of list) g.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); return this.r.compileAsync(g, this.eye); };
+    this.r.setRenderTarget(this.lit); const inner = make([this.aoPass.material, this.mix.material, this.lens.material, b.materialHighPassFilter, ...b.separableBlurMaterials, b.compositeMaterial, b.blendMaterial]); this.r.setRenderTarget(null); await Promise.all([inner, make([this.final.material])]);
+  }
+
   // floor reflection: look at the scene from below the floor
   reflect(camera, seed) {
     const { mirror, floor } = this.stage.hall, e = this.eye, on = camera.position.distanceTo(this.focus) > 45; mirror.uOn.value = on ? 1 : 0; mirror.uSeed.value = seed; if (!on) return;

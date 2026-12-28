@@ -3,20 +3,31 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { random } from './board.js';
 
-// repeating cloud-like noise, 0 to 1
+// repeating cloud-like noise, 0 to 1 (u and v must not be negative)
 function noise(seed, cells) {
   const r = random(seed), g = Float32Array.from({ length: cells * cells }, r), s = (t) => t * t * (3 - 2 * t);
   return (u, v) => {
-    const x = u * cells, y = v * cells, i = Math.floor(x), j = Math.floor(y), a = s(x - i), b = s(y - j), at = (p, q) => g[(((q % cells) + cells) % cells) * cells + (((p % cells) + cells) % cells)];
+    const x = u * cells, y = v * cells, i = Math.floor(x), j = Math.floor(y), a = s(x - i), b = s(y - j), at = (p, q) => g[(q % cells) * cells + (p % cells)];
     return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
   };
 }
 function clouds(seed, cells, layers) { const n = Array.from({ length: layers }, (_, i) => noise(seed + i * 7, cells << i)); return (u, v) => { let s = 0, w = 0.5, t = 0; for (const f of n) { s += f(u, v) * w; t += w; w *= 0.55; } return s / t; }; }
 
+// the same clouds, worked out once for a whole picture, so several textures can share them
+function sheet(seed, cells, layers, size) {
+  const out = new Float32Array(size * size), s = (t) => t * t * (3 - 2 * t); let w = 0.5, total = 0; for (let l = 0; l < layers; l++, w *= 0.55) total += w; w = 0.5;
+  for (let l = 0; l < layers; l++, w *= 0.55) {
+    const n = cells << l, r = random(seed + l * 7), g = Float32Array.from({ length: n * n }, r), left = new Int32Array(size), right = new Int32Array(size), mixed = new Float32Array(size), k = w / total;
+    for (let x = 0; x < size; x++) { const u = (x / size) * n; left[x] = Math.floor(u); right[x] = (left[x] + 1) % n; mixed[x] = s(u - left[x]); }
+    for (let y = 0, at = 0; y < size; y++) { const a = left[y] * n, b = right[y] * n, q = mixed[y]; for (let x = 0; x < size; x++) { const i = left[x], j = right[x], p = mixed[x]; out[at++] += ((g[a + i] * (1 - p) + g[a + j] * p) * (1 - q) + (g[b + i] * (1 - p) + g[b + j] * p) * q) * k; } }
+  }
+  return (u, v) => out[Math.floor(v * size) * size + Math.floor(u * size)];
+}
+
 function paint(size, fn, srgb = false) {        // fn(u, v) returns [r, g, b] from 0 to 1
-  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), im = g.createImageData(size, size), d = im.data;
+  const im = new ImageData(size, size), d = im.data;
   for (let y = 0, k = 0; y < size; y++) for (let x = 0; x < size; x++, k += 4) { const p = fn(x / size, y / size); d[k] = p[0] * 255; d[k + 1] = p[1] * 255; d[k + 2] = p[2] * 255; d[k + 3] = 255; }
-  g.putImageData(im, 0, 0); return finish(c, srgb);
+  return finish(im, srgb);
 }
 function finish(c, srgb) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
 function normals(size, height, power) {
@@ -28,15 +39,15 @@ function normals(size, height, power) {
 export function label(w, h, draw, scale = 32) { const c = document.createElement('canvas'); c.width = w * scale; c.height = h * scale; const g = c.getContext('2d'); g.scale(scale, scale); draw(g, w, h); return finish(c, true); }
 
 export function createMaterials() {
-  const dirt = clouds(31, 4, 6), fine = clouds(77, 24, 4), rnd = random(9), V2 = (v) => new THREE.Vector2(v, v);
-  const scratch = document.createElement('canvas'); scratch.width = scratch.height = 1024; { const g = scratch.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024); for (let i = 0; i < 420; i++) { g.strokeStyle = `rgba(255,255,255,${0.05 + rnd() * 0.3})`; g.lineWidth = 0.4 + rnd(); const x = rnd() * 1024, y = rnd() * 1024, a = rnd() * 6.28, l = 10 + rnd() * 130; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + rnd() * 9, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } }
+  const dirt = sheet(31, 4, 6, 1024), cloth = clouds(77, 24, 4), fine = sheet(77, 24, 4, 1024), rnd = random(9), V2 = (v) => new THREE.Vector2(v, v);
+  const scratch = document.createElement('canvas'); scratch.width = scratch.height = 1024; { const g = scratch.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024); for (let i = 0; i < 420; i++) { g.strokeStyle = `rgba(255,255,255,${0.05 + rnd() * 0.3})`; g.lineWidth = 0.4 + rnd(); const x = rnd() * 1024, y = rnd() * 1024, a = rnd() * 6.28, l = 10 + rnd() * 130; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + rnd() * 9, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } }
   const sd = scratch.getContext('2d').getImageData(0, 0, 1024, 1024).data, scr = (u, v) => sd[(Math.floor(v * 1024) * 1024 + Math.floor(u * 1024)) * 4] / 255;
   // roughness maps (stored in green): fingerprints, wiped dirt and scratches
   const wear = (base, spread, marks) => paint(1024, (u, v) => { const g = Math.min(1, Math.max(0.04, base + (dirt(u, v) - 0.5) * spread * 2 + (fine(u, v) - 0.5) * spread * 0.5 + scr(u, v) * marks)); return [1, g, 1]; });
-  const peel = normals(512, clouds(5, 32, 3), 1.6), rowNoise = Float32Array.from({ length: 1024 }, rnd), brushRow = (v) => rowNoise[Math.floor(v * 1024) % 1024], streak = noise(3, 16);
+  const peel = normals(512, sheet(5, 32, 3, 512), 1.6), rowNoise = Float32Array.from({ length: 1024 }, rnd), brushRow = (v) => rowNoise[Math.floor(v * 1024) % 1024], streak = noise(3, 16);
   const brush = normals(1024, (u, v) => brushRow(v) * 0.8 + streak(u, v) * 0.2, 0.5);
   const speck = random(4), stone = paint(1024, (u, v) => { const r = speck(), n = dirt(u, v), b = r > 0.965 ? 0.55 + speck() * 0.25 : r > 0.8 ? 0.27 : r > 0.45 ? 0.15 : 0.085; return [b * (0.85 + n * 0.25), b * (0.86 + n * 0.25), b * (0.9 + n * 0.25)]; }, true);
-  const mdf = paint(512, (u, v) => { const n = fine(u, v) * 0.5 + fine(v * 3 % 1, u * 7 % 1) * 0.5, k = 0.72 + n * 0.5; return [0.47 * k, 0.36 * k, 0.245 * k]; }, true);
+  const mdf = paint(512, (u, v) => { const n = cloth(u, v) * 0.5 + cloth(v * 3 % 1, u * 7 % 1) * 0.5, k = 0.72 + n * 0.5; return [0.47 * k, 0.36 * k, 0.245 * k]; }, true);
   const std = (o) => new THREE.MeshStandardMaterial(o), phys = (o) => new THREE.MeshPhysicalMaterial(o), smooth = wear(0.3, 0.16, 0.3), satin = wear(0.42, 0.14, 0.25), dull = wear(0.66, 0.14, 0.12);
   const M = {
     paint: phys({ color: '#c9cdcc', roughnessMap: satin, roughness: 1, normalMap: peel, normalScale: V2(0.1), clearcoat: 0.25, clearcoatRoughness: 0.35 }),

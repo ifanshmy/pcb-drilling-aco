@@ -51,6 +51,8 @@
   /* the live 3D picture sits behind the page */
   #gl { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100lvh; display: block; opacity: 0; transition: opacity .9s; }
   .ready #gl { opacity: 1; }
+  /* a saved picture of the first view, shown until the live one is ready */
+  #still img { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100lvh; object-fit: cover; } .ready #still { visibility: hidden; transition: visibility 0s 1s; } .flat #still { display: none; }
   main { position: relative; }
   .film { position: relative; min-height: calc(var(--len) * 1vh); }
   .pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
@@ -192,6 +194,7 @@
   <button id="sound" aria-pressed="false" aria-label="Mute the sound" title="Mute the sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="waves" d="M15.500 9.200a4 4 0 0 1 0 5.600M18.200 6.500a7.800 7.800 0 0 1 0 11"/><path class="cross" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
   <button id="menu" aria-expanded="false" aria-controls="links">Menu</button>
 </header>
+<picture id="still" aria-hidden="true"><source media="(max-aspect-ratio: 1/1)" srcset="still_tall.webp"><img src="still_wide.webp" alt=""></picture>
 <canvas id="gl" aria-hidden="true"></canvas>
 <main>
   <section class="film" id="question" data-scene="opening">

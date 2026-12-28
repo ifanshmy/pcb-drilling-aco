@@ -1,11 +1,14 @@
 // The scrolling website: the same 3D machine and picture quality as the film, but the scroll position is the clock.
 // To rebuild website.html after a change: npm install three esbuild,
-// npx esbuild site.js --bundle --minify --format=esm --outfile=out.js, and put out.js in place of /*SCRIPT*/ in site.html.
+// npx esbuild site.js --bundle --minify --format=esm --outfile=out.js, put out.js in place of /*SCRIPT*/ in site.html,
+// and put the two still_*.webp pictures in place of their names as data:image/webp;base64 text.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createKit, Machine, wx, LOAD } from './machine.js';
 import { buildHall } from './hall.js';
 import { Picture } from './render.js';
+import { createMaterials } from './surfaces.js';
+import { boardTextures } from './board.js';
 import { createSound } from './sound.js';
 import DATA from './data.json';
 
@@ -124,9 +127,12 @@ const SCENES = {
   answer: { live: true, machine: 1, pose: (S, p, t) => S.machines.map((m) => m.pose((t * 0.7) % (m.finish + 1.5), t, 0, 0.7))[1], shot: () => look([-88, 26, 74], [-120, 5, -2], 34, 0.004, 0.17) },
 };
 
-function studio() {
-  const canvas = $('#gl'), renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', preserveDrawingBuffer: true }); renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(30, 16 / 9, 1, 2600), user = eye.clone(), kit = Object.assign(createKit(points), { speed, drill }), info = { hall: buildHall(scene, kit, 240), exposure: 1.2 };
+const breathe = () => new Promise((done) => setTimeout(done));        // lets the page answer clicks and scrolling between two heavy steps
+async function studio() {
+  const canvas = $('#gl'), renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', preserveDrawingBuffer: true }); renderer.debug.checkShaderErrors = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(30, 16 / 9, 1, 2600), user = eye.clone(), M = createMaterials(); await breathe();
+  const print = boardTextures(points); await breathe(); const kit = Object.assign(createKit(points, M, print), { speed, drill }); await breathe();
+  const info = { hall: buildHall(scene, kit, 240), exposure: 1.2 }; await breathe();
   const machines = routes.map((r, i) => { const m = new Machine(kit, r, ['#d7dadb', '#35d3b4', '#ff8f45', '#96a4ff'][i], (i - 1.5) * 240); scene.add(m.root); return m; });
   // same lights as the film
   const sun = (colour, power) => { const l = new THREE.DirectionalLight(colour, power); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0003; scene.add(l, l.target); return l; };
@@ -136,12 +142,15 @@ function studio() {
     for (const [l, px, py, pz, wide] of [[key, -95, 250, 150, 1], [second, 130, 230, -40, 1.3]]) { l.target.position.set(sx, 0, sz); l.position.set(sx + px + jx * 82 * wide, py, sz + pz + jz * 74 * wide); l.target.updateMatrixWorld(); const c = l.shadow.camera; if (c.right !== size) { c.left = c.bottom = -size; c.right = c.top = size; c.near = 20; c.far = 620; c.updateProjectionMatrix(); l.shadow.normalBias = size < 20 ? 0.012 : size < 60 ? 0.05 : 0.25; } l.shadow.radius = n > 1 ? 1.2 : size < 20 ? 6 : 3; }
     work.position.set(x + m.carriage.position.x + 7, 15, 9); work.target.position.set(x + m.carriage.position.x, 0, 0); work.target.updateMatrixWorld();
   };
-  machines.forEach((m) => (m.root.visible = false)); lightOn(machines[1], 400); const maker = new THREE.PMREMGenerator(renderer), fill = new THREE.HemisphereLight('#eef4f6', '#6d6a64', 1.6); scene.add(fill);
-  for (let i = 0; i < 2; i++) { scene.environment = maker.fromScene(scene, 0, 1, 2400, { position: new THREE.Vector3(-120, 26, 34) }).texture; scene.remove(fill); }
+  // light that comes from the room itself: start with an even grey room, then photograph the lit hall twice
+  const maker = new THREE.PMREMGenerator(renderer), grey = new THREE.Scene(); grey.background = new THREE.Color('#c0c1c1').multiplyScalar(1.6 / Math.PI); scene.environment = maker.fromScene(grey).texture; await breathe();
+  const fast = new Picture(renderer, scene, info), full = new Picture(renderer, scene, info), raceFast = new Picture(renderer, scene, { ...info, noMirror: true }), raceFull = new Picture(renderer, scene, { ...info, noMirror: true });
+  renderer.setRenderTarget(fast.colour); const ready = renderer.compileAsync(scene, eye); renderer.setRenderTarget(null); await Promise.all([ready, fast.warm()]);      // the graphics card prepares all materials at the same time, while the page stays usable
+  machines.forEach((m) => (m.root.visible = false)); lightOn(machines[1], 400);
+  for (let i = 0; i < 2; i++) { scene.environment = maker.fromScene(scene, 0, 1, 2400, { position: new THREE.Vector3(-120, 26, 34) }).texture; await breathe(); }
   scene.environmentIntensity = 0.8; machines.forEach((m) => (m.root.visible = true));
 
   // two sizes of picture: a smaller one while things move, a full one built up over a few frames when they stop
-  const fast = new Picture(renderer, scene, info), full = new Picture(renderer, scene, info), raceFast = new Picture(renderer, scene, { ...info, noMirror: true }), raceFull = new Picture(renderer, scene, { ...info, noMirror: true });
   let W = 0, H = 0, best = 1, budget = 0.8e6;
   const orbit = new OrbitControls(user, $('#drag')); orbit.enableZoom = orbit.enablePan = false; orbit.rotateSpeed = 0.45; orbit.minPolarAngle = 0.7; orbit.maxPolarAngle = 1.4; orbit.minAzimuthAngle = -0.7; orbit.maxAzimuthAngle = 0.7; orbit.enableDamping = !calm.matches; $('#drag').style.touchAction = 'pan-y'; let held = false; orbit.addEventListener('start', () => (held = true));
   const resize = () => { W = canvas.clientWidth; H = canvas.clientHeight; best = Math.min(devicePixelRatio, 2, Math.sqrt(2.3e6 / (W * H))); renderer.setPixelRatio(best); renderer.setSize(W, H, false); };
@@ -197,7 +206,7 @@ function frame(now) {
 }
 addEventListener('scroll', () => { scrolled = performance.now(); page(); }, { passive: true }); addEventListener('resize', () => { benches.forEach((b) => (b.last = '')); if (S) S.resize(); dirty = true; page(); });
 page(); drills.forEach((show, k) => show({ dist: 0, clock: 0, done: 0, leg: 0, x: 0, y: 0, home: false }, 0)); showRace(routes.map(() => ({ clock: 0, dist: 0, done: 0, home: false })));
-Promise.resolve(document.fonts?.ready).then(() => requestAnimationFrame(() => setTimeout(() => {      // show the text first, then prepare the machine
-  try { S = studio(); } catch (e) { console.warn('3D is not available', e); routes.slice(0, 2).forEach((r, k) => drills[k]({ dist: r.length, clock: r.length / speed + 4, done: 20, leg: 20, x: 0, y: 0, home: true }, 1)); return; }
+Promise.resolve(document.fonts?.ready).then(() => requestAnimationFrame(() => setTimeout(async () => {      // show the text first, then prepare the machine
+  try { S = await studio(); } catch (e) { console.warn('3D is not available', e); document.body.classList.add('flat'); routes.slice(0, 2).forEach((r, k) => drills[k]({ dist: r.length, clock: r.length / speed + 4, done: 20, leg: 20, x: 0, y: 0, home: true }, 1)); return; }
   S.resize(); window.site = { S, films, SCENES, tour, TOUR, TOTAL, get sound() { return sound; } }; requestAnimationFrame((n) => { last = n; frame(n); document.body.classList.add('ready'); });
 }, 30)));

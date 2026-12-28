@@ -18,8 +18,8 @@ function drillBit(radius, length, turns) {       // two-flute twist drill
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 
-export function createKit(points) {
-  const M = createMaterials(), [map, surface, height] = boardTextures(points), bit = drillBit(BIT, 1.9, 3.1), B = () => new Builder();
+export function createKit(points, M = createMaterials(), [map, surface, height] = boardTextures(points)) {
+  const bit = drillBit(BIT, 1.9, 3.1), B = () => new Builder();
   const FONT = 'Bahnschrift, "DIN Alternate", Arial, sans-serif';
 
   // ---- fixed body: covers, granite, bridge ----
